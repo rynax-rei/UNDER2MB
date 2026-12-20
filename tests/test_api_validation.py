@@ -131,3 +131,11 @@ def test_non_ascii_filename_uses_ascii_safe_download_headers():
     assert response.status_code == 200
     assert response.headers["x-output-filename"] == "photo_.pdf"
     assert response.headers["content-disposition"] == 'attachment; filename="photo_.pdf"'
+
+
+
+def test_large_output_targets_are_video_only():
+    response = upload(filename="document.pdf", target_mb="500")
+
+    assert response.status_code == 400
+    assert "available for video files only" in response.json()["detail"]
