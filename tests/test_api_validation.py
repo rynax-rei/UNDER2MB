@@ -27,14 +27,14 @@ def test_rejects_unknown_output_format():
     response = upload(output_format="gif")
 
     assert response.status_code == 400
-    assert "Choose original format, JPG/JPEG, or PNG" in response.json()["detail"]
+    assert "Choose a supported output format." in response.json()["detail"]
 
 
 def test_conversion_is_restricted_to_image_uploads():
     response = upload(filename="document.pdf", output_format="jpeg")
 
     assert response.status_code == 400
-    assert "Format conversion is currently available for images only" in response.json()["detail"]
+    assert "JPG, PNG and WEBP conversion is available for image files only." in response.json()["detail"]
 
 
 
