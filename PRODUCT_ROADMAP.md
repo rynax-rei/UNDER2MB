@@ -85,6 +85,7 @@ This roadmap is deliberately phased. A feature is not complete because a button 
 - Add batch processing, presets, job progress, cancellation, retries, and a polished mobile-first experience.
 - Prefer browser-side processing for suitable operations; keep server-side processing isolated and time/resource bounded.
 - Add privacy controls, deletion verification, rate limits, observability that excludes document content, and deployment health checks.
+- Implement direct multipart browser uploads to S3-compatible object storage and a separate queue-backed video worker before advertising uploads above 20 GB. Require configured storage credentials, persistent storage, per-job quotas, cleanup, and end-to-end tests.
 - Run performance and accessibility reviews.
 
 **Exit gate:** product is reliable under realistic multi-file usage and privacy statements are backed by implementation.

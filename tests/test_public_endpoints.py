@@ -28,9 +28,9 @@ def test_capabilities_endpoint_describes_image_conversion_and_limits():
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["formats"]["image_output_formats"] == ["original", "jpeg", "png"]
+    assert payload["formats"]["image_output_formats"] == ["original", "jpeg", "png", "webp"]
     assert payload["formats"]["pdf_tools"] == ["compress", "merge", "extract"]
-    assert payload["target_sizes_mb"] == [0.5, 1, 2, 5, 10]
+    assert payload["target_sizes_mb"] == [0.5, 1, 2, 5, 10, 500, 1024]
     assert payload["max_image_pixels"] == service.MAX_IMAGE_PIXELS
     assert ".png" in payload["formats"]["images"]
 
