@@ -12,6 +12,16 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image, UnidentifiedImageError
 
 
+def format_target_label(target_mb: float) -> str:
+    if target_mb == 0.5:
+        return "500 KB"
+    if target_mb == 500:
+        return "500 MB"
+    if target_mb == 1024:
+        return "1 GB"
+    return f"{target_mb:g} MB"
+
+
 def safe_download_filename(filename: Optional[str]) -> str:
     """Return an ASCII-safe basename suitable for response headers."""
     basename = (filename or "upload.bin").replace("\\", "/").rsplit("/", 1)[-1]
@@ -118,7 +128,7 @@ function uploadLimitFor(file){
 }
 const fileInput=document.querySelector('#file'), drop=document.querySelector('#drop'), picked=document.querySelector('#picked'), statusBox=document.querySelector('#status'), progress=document.querySelector('#progress'), targetInput=document.querySelector('#target');
 const targetLabel=document.querySelector('#targetLabel'), outputFormatInput=document.querySelector('#outputFormat');
-targetInput.addEventListener('change',()=>{targetLabel.textContent=targetInput.value==='0.5'?'500 KB':targetInput.value+' MB'});
+targetInput.addEventListener('change',()=>{targetLabel.textContent=formatTargetLabel(Number(targetInput.value))});
 function updateOutputFormats(file){
   const dot=file.name.lastIndexOf('.'),ext=dot>=0?file.name.slice(dot).toLowerCase():'';
   const imageExts=['.jpg','.jpeg','.png','.webp','.bmp','.tif','.tiff'];
@@ -131,9 +141,11 @@ function updateOutputFormats(file){
   outputFormatInput.value='original';
 }
 let selected=null;
-function fmt(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB'}
+function fmt(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(2)+' MB';return (n/1073741824).toFixed(2)+' GB'}
+function formatTargetLabel(value){if(value===0.5)return '500 KB';if(value===500)return '500 MB';if(value===1024)return '1 GB';return value+' MB'}
+function updateTargetOptions(file){const dot=file.name.lastIndexOf('.'),ext=dot>=0?file.name.slice(dot).toLowerCase():'';const isVideo=['.mp4','.mov','.m4v','.mkv','.webm','.avi'].includes(ext);const options=[['0.5','500 KB'],['1','1 MB'],['2','2 MB'],['5','5 MB'],['10','10 MB']];if(isVideo)options.push(['500','500 MB'],['1024','1 GB']);targetInput.innerHTML=options.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('');targetInput.value='2';targetLabel.textContent=formatTargetLabel(2)}
 function showStatus(msg,kind=''){statusBox.className='status show '+kind;statusBox.textContent=msg}
-function setFile(f){if(!f)return;selected=f;document.querySelector('#filename').textContent=f.name;document.querySelector('#filesize').textContent=fmt(f.size);document.querySelector('#ext').textContent=(f.name.split('.').pop()||'FILE').slice(0,5).toUpperCase();picked.style.display='block';statusBox.className='status';updateOutputFormats(f);const limit=uploadLimitFor(f);if(f.size>limit.bytes)showStatus('This file is larger than the '+limit.label+' upload limit for this format.','bad')}
+function setFile(f){if(!f)return;selected=f;updateTargetOptions(f);document.querySelector('#filename').textContent=f.name;document.querySelector('#filesize').textContent=fmt(f.size);document.querySelector('#ext').textContent=(f.name.split('.').pop()||'FILE').slice(0,5).toUpperCase();picked.style.display='block';statusBox.className='status';updateOutputFormats(f);const limit=uploadLimitFor(f);if(f.size>limit.bytes)showStatus('This file is larger than the '+limit.label+' upload limit for this format.','bad')}
 function clearFile(){selected=null;fileInput.value='';picked.style.display='none';statusBox.className='status';progress.style.display='none'}
 document.querySelector('#choose').onclick=()=>fileInput.click();drop.onclick=e=>{if(e.target.id!=='choose')fileInput.click()};fileInput.onchange=()=>setFile(fileInput.files[0]);document.querySelector('#remove').onclick=clearFile;
 for(const ev of ['dragenter','dragover'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')});for(const ev of ['dragleave','drop'])drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')});drop.addEventListener('drop',e=>setFile(e.dataTransfer.files[0]));
@@ -198,7 +210,7 @@ def capabilities():
         "max_video_upload_mb": MAX_UPLOAD_MB,
         "max_buffered_upload_mb": min(MAX_UPLOAD_MB, MAX_BUFFERED_UPLOAD_MB),
         "max_image_pixels": MAX_IMAGE_PIXELS,
-        "target_sizes_mb": [0.5, 1, 2, 5, 10],
+        "target_sizes_mb": [0.5, 1, 2, 5, 10, 500, 1024],
         "video_requires_ffmpeg": True,
     }
 
@@ -412,7 +424,7 @@ def compress_video_file(source: Path, output: Path, ext: str, target_bytes: int)
     total_bps = int((target_bytes * 8 * 0.90) / duration)
     if total_bps < 12000:
         raise ValueError(
-            "This clip is too long for the selected size target. Choose 5 or 10 MB, "
+            "This clip is too long for the selected size target. Choose a larger target "
             "or trim the video before uploading."
         )
 
@@ -775,10 +787,13 @@ async def extract_pdf(file: UploadFile = File(...), pages: str = Form(...)):
 
 @app.post("/api/compress")
 async def compress(file: UploadFile = File(...), target_mb: float = Form(2.0), output_format: str = Form("original")):
-    allowed_targets = {0.5, 1.0, 2.0, 5.0, 10.0}
+    allowed_targets = {0.5, 1.0, 2.0, 5.0, 10.0, 500.0, 1024.0}
     if target_mb not in allowed_targets:
-        raise HTTPException(400, "Choose a supported target size: 500 KB, 1 MB, 2 MB, 5 MB, or 10 MB.")
+        raise HTTPException(400, "Choose a supported target size: 500 KB, 1 MB, 2 MB, 5 MB, 10 MB, 500 MB, or 1 GB.")
     target_bytes = int(target_mb * 1024 * 1024)
+    if target_mb >= 500 and Path(safe_download_filename(file.filename)).suffix.lower() not in VIDEO_EXTS:
+        await file.close()
+        raise HTTPException(400, "The 500 MB and 1 GB output targets are available for video files only.")
     if output_format not in {"original", "jpeg", "png", "webp", "mp4", "webm", "mov"}:
         raise HTTPException(400, "Choose a supported output format.")
     name = safe_download_filename(file.filename)
@@ -834,7 +849,7 @@ async def compress(file: UploadFile = File(...), target_mb: float = Form(2.0), o
                     raise HTTPException(503, str(exc)) from exc
             output_size = output.stat().st_size
             if output_size >= target_bytes:
-                target_label = "500 KB" if target_mb == 0.5 else f"{target_mb:g} MB"
+                target_label = format_target_label(target_mb)
                 raise HTTPException(422, f"Compressed video is {output_size / 1048576:.2f} MB, still above the {target_label} target.")
             media = {
                 ".mp4": "video/mp4", ".m4v": "video/x-m4v", ".mov": "video/quicktime",
