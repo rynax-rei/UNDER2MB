@@ -45,11 +45,15 @@ MP3 uploads are copied to a temporary file in 1 MiB chunks under the `MAX_BUFFER
 
 Video uploads are streamed in 8 MiB chunks to temporary disk storage instead of being read entirely into RAM. FFprobe reads the duration, and FFmpeg calculates a target bitrate from the selected size and duration. It then tries lower audio bitrates and resolutions until the output is below the target. Temporary files are deleted automatically after the request finishes.
 
+**Large output targets**
+- Video compression offers 500 MB and 1 GB targets in addition to the smaller targets. The encoder calculates a bitrate from the source duration and validates the finished output against the requested byte limit.
+- A 500 MB or 1 GB target is a maximum output size, not a promise that every source can be compressed that far without severe quality loss. Very long or complex videos may fail the target check.
+
 **Important limitations**
 - Video compression is lossy and may reduce visual/audio quality.
 - Not every video can fit under 2 MB. Duration and complexity matter; select 5 MB or 10 MB, or use a shorter clip if compression cannot meet the target.
 - Large uploads can still be blocked by the hosting provider, reverse proxy, browser connection, temporary disk capacity, or memory/CPU limits before the application sees them.
-- The included Render configuration may run on constrained resources. A configured 5 GB application limit does not guarantee the hosting platform can accept or process 5 GB requests. Browser-side image optimization reduces transfer volume for supported images, but video/PDF/Office uploads still depend on the user's network and host ingress. True large-file acceleration requires direct multipart uploads to object storage (for example, S3/R2) and a separate worker; this repository does not yet include cloud credentials or a configured object-storage account.
+- The included Render configuration is on the free plan with a 5 GB application-level video limit. This does not guarantee the hosting platform can accept or process 5 GB requests. Uploads above 20 GB are not supported by the current deployment path. Browser-side image optimization reduces transfer volume for supported images, but video/PDF/Office uploads still depend on the user's network and host ingress. Reliable uploads above 20 GB require direct multipart browser uploads to object storage (for example, S3/R2), persistent object storage, and a separate processing worker with sufficient disk/CPU. This repository does not yet include cloud credentials or a configured object-storage account, so the current Render deployment cannot honestly claim 20 GB+ upload support.
 - Temporary processing files are not retained after processing. Do not upload sensitive files to a public instance.
 - Upload progress measures transfer to the server; it does not estimate encoding progress. Server-side video encoding can take additional time.
 
@@ -88,7 +92,7 @@ Send a multipart form request with:
 | Field | Type | Accepted values | Default |
 |---|---|---|---|
 | `file` | File | A supported file with a supported extension | Required |
-| `target_mb` | Number | `0.5`, `1`, `2`, `5`, `10` | `2` |
+| `target_mb` | Number | `0.5`, `1`, `2`, `5`, `10`; videos also accept `500`, `1024` | `2` |
 | `output_format` | Text | `original`, `jpeg`, `png` (images only) | `original` |
 
 Example: compress an image and convert it to JPEG:
@@ -148,7 +152,7 @@ The suite covers API input validation, public health/capabilities routes, upload
 - `MAX_IMAGE_PIXELS`: maximum decoded image pixel count for compression/conversion (default 20,000,000).
 - `TARGET_BYTES`: default target size in bytes (default 2097152, or 2 MiB).
 
-The web UI allows targets of 500 KB, 1 MB, 2 MB, 5 MB and 10 MB.
+The web UI allows targets of 500 KB, 1 MB, 2 MB, 5 MB and 10 MB for supported formats. Video files additionally offer 500 MB and 1 GB output targets. Large output targets are video-only and the API verifies the encoded file is strictly smaller than the selected target.
 
 ## Image format conversion
 
